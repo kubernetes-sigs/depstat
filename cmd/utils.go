@@ -520,6 +520,10 @@ func generateGraph(goModGraphOutputString string, mainModules []string) Dependen
 			depGraph.MainModules = append(depGraph.MainModules, lhs.name)
 		}
 		rhs := parseModule(words[1])
+		// A required go or toolchain version is not a dependency either.
+		if rhs.name == "go" || strings.HasPrefix(rhs.name, "toolchain") {
+			continue
+		}
 
 		// remember the order we observed lhs modules in
 		if len(versionedGraph[lhs]) == 0 {
@@ -529,12 +533,12 @@ func generateGraph(goModGraphOutputString string, mainModules []string) Dependen
 		versionedGraph[lhs] = append(versionedGraph[lhs], rhs)
 	}
 
-	// record effective versions of modules required by our main modules
-	// in go1.17+, the main module records effective versions of all dependencies, even indirect ones
+	// the effective version of a module is the highest one in the graph (minimal version selection);
+	// a main module is written without a version and is used as it is
 	effectiveVersions := map[string]string{}
-	for _, mm := range versionedMainModules {
-		for _, m := range versionedGraph[mm] {
-			if versionGreater(m.version, effectiveVersions[m.name]) {
+	for lhs, rhss := range versionedGraph {
+		for _, m := range append([]module{lhs}, rhss...) {
+			if _, main := versionedGraph[module{name: m.name}]; !main && versionGreater(m.version, effectiveVersions[m.name]) {
 				effectiveVersions[m.name] = m.version
 			}
 		}
@@ -562,13 +566,8 @@ func generateGraph(goModGraphOutputString string, mainModules []string) Dependen
 		}
 		// mark as reachable
 		reachableModules[v.name] = from
-		if effectiveVersion, ok := effectiveVersions[v.name]; ok && versionGreater(effectiveVersion, v.version) {
-			// replace with the effective version if applicable
-			v.version = effectiveVersion
-		} else {
-			// set the effective version
-			effectiveVersions[v.name] = v.version
-		}
+		// replace with the effective version
+		v.version = effectiveVersions[v.name]
 		// queue dependants of this to check for reachability
 		for _, m := range versionedGraph[v] {
 			toVisit = append(toVisit, edge{from: v, to: m})
@@ -580,7 +579,7 @@ func generateGraph(goModGraphOutputString string, mainModules []string) Dependen
 			// this is not reachable via required versions, skip it
 			continue
 		}
-		if effectiveVersion, ok := effectiveVersions[lhs.name]; ok && effectiveVersion != lhs.version {
+		if effectiveVersions[lhs.name] != lhs.version {
 			// this is not the effective version in our graph, skip it
 			continue
 		}
@@ -746,16 +745,49 @@ func compareSemverLike(a, b string) (int, bool) {
 			return 1, true
 		}
 	}
-	// Preserve deterministic ordering for equal numeric versions with different
-	// suffixes (e.g., pseudo-version timestamps/prerelease metadata).
-	switch {
-	case a < b:
-		return -1, true
-	case a > b:
-		return 1, true
-	default:
-		return 0, true
+	return comparePrerelease(prerelease(a), prerelease(b)), true
+}
+
+// prerelease returns the pre-release part of a version, without build metadata.
+func prerelease(v string) string {
+	v, _, _ = strings.Cut(v, "+")
+	_, pre, _ := strings.Cut(v, "-")
+	return pre
+}
+
+// comparePrerelease orders pre-release strings as semver does: a release is
+// newer than its pre-releases and pseudo-versions, and numeric identifiers
+// compare as numbers and sort before the others.
+func comparePrerelease(a, b string) int {
+	if a == b {
+		return 0
 	}
+	if a == "" {
+		return 1
+	}
+	if b == "" {
+		return -1
+	}
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, y := as[i], bs[i]
+		if x == y {
+			continue
+		}
+		if nx, ny := isAllDigits(x), isAllDigits(y); nx != ny {
+			if nx {
+				return -1
+			}
+			return 1
+		} else if nx && len(x) != len(y) {
+			return len(x) - len(y)
+		}
+		if x < y {
+			return -1
+		}
+		return 1
+	}
+	return len(as) - len(bs)
 }
 
 func parseSemverLike(v string) ([3]int, bool) {

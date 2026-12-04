@@ -55,8 +55,7 @@ func Test_getChains_simple(t *testing.T) {
 
 	var chains []Chain
 	var temp Chain
-	longestChain := getLongestChain("A", graph, temp, map[string]Chain{})
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(mainModules, graph)
 	getAllChains("A", graph, temp, &chains)
 	cycles := findAllCycles(graph)
 
@@ -101,13 +100,6 @@ func Test_getChains_simple(t *testing.T) {
 	if maxDepth != 5 {
 		t.Errorf("Max depth of dependencies was incorrect")
 	}
-
-	correctLongestChain := Chain{"A", "B", "E", "F", "H"}
-
-	if !isSliceSame(correctLongestChain, longestChain) {
-		t.Errorf("First longest path was incorrect")
-	}
-
 }
 
 func Test_getChains_cycle(t *testing.T) {
@@ -146,8 +138,7 @@ func Test_getChains_cycle(t *testing.T) {
 
 	var chains []Chain
 	var temp Chain
-	longestChain := getLongestChain("A", graph, temp, map[string]Chain{})
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(mainModules, graph)
 	getAllChains("A", graph, temp, &chains)
 	cycles := findAllCycles(graph)
 
@@ -195,11 +186,6 @@ func Test_getChains_cycle(t *testing.T) {
 	if maxDepth != 6 {
 		t.Errorf("Max depth of dependencies was incorrect")
 	}
-
-	correctLongestChain := []string{"A", "B", "D", "F", "G", "H"}
-	if !isSliceSame(longestChain, correctLongestChain) {
-		t.Errorf("Longest path was incorrect")
-	}
 }
 
 func Test_getChains_cycle_2(t *testing.T) {
@@ -237,8 +223,7 @@ func Test_getChains_cycle_2(t *testing.T) {
 
 	var chains []Chain
 	var temp Chain
-	longestChain := getLongestChain("A", graph, temp, map[string]Chain{})
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(mainModules, graph)
 	getAllChains("A", graph, temp, &chains)
 	cycles := findAllCycles(graph)
 
@@ -307,14 +292,28 @@ func Test_getChains_cycle_2(t *testing.T) {
 	if !foundCyc2 {
 		t.Errorf("Expected cycle C-E-F-D-C not found in %v", cycles)
 	}
-
-	correctLongestChain := []string{"A", "B", "C", "E", "F", "D"}
-	if !isSliceSame(longestChain, correctLongestChain) {
-		t.Errorf("Longest path was incorrect")
-	}
 }
 
 // order matters
+func Test_getFileContentsForAllDeps_everyMainModule(t *testing.T) {
+	overview := &DependencyOverview{
+		Graph:         map[string][]string{"A": {"C"}, "B": {"A", "D"}, "C": {"D"}},
+		DirectDepList: []string{"C", "D"},
+		TransDepList:  []string{"D"},
+		MainModules:   []string{"A", "B"},
+	}
+	want := `MainNode [label="A", style="filled" color="yellow"]
+"B" [style="filled" color="yellow"]
+"MainNode" -> "C"
+"B" -> "MainNode"
+"B" -> "D"
+"C" -> "D"
+`
+	if got := getFileContentsForAllDeps(overview); got != want {
+		t.Errorf("expected:\n%s\ngot:\n%s", want, got)
+	}
+}
+
 func Test_isSliceSame_Pass(t *testing.T) {
 	a := []string{"A", "B", "C", "D"}
 	b := []string{"A", "B", "C", "D"}
@@ -575,6 +574,12 @@ func Test_versionGreater(t *testing.T) {
 	if versionGreater("v1.2.3", "v1.2.3") {
 		t.Fatalf("equal versions should not compare as greater")
 	}
+	if !versionGreater("v1.36.12", "v1.36.12-0.20260120151049-f2248ac996af") {
+		t.Fatalf("expected a release to be greater than a pseudo-version before it")
+	}
+	if !versionGreater("v1.0.0-rc.10", "v1.0.0-rc.9") {
+		t.Fatalf("expected numeric pre-release identifiers to compare as numbers")
+	}
 }
 
 func Test_computeVersionChanges(t *testing.T) {
@@ -686,6 +691,28 @@ D@v2 G@v2`, mainModules)
 	}
 }
 
+func Test_generateGraph_selectsHighestVersion(t *testing.T) {
+	// A does not list D: D@v1.0.0 is reached first and D@v1.2.0 is selected.
+	// A@v0.9.0 is an old version of the main module and is not used.
+	depGraph := generateGraph(`A B@v1.0.0
+A C@v1.0.0
+B@v1.0.0 D@v1.0.0
+C@v1.0.0 D@v1.2.0
+C@v1.0.0 A@v0.9.0
+D@v1.0.0 E@v1.0.0
+D@v1.2.0 F@v1.0.0
+A@v0.9.0 G@v1.0.0`, nil)
+
+	if depGraph.Versions["D"] != "v1.2.0" {
+		t.Errorf("expected D version v1.2.0, got %s", depGraph.Versions["D"])
+	}
+	for dep, want := range map[string]bool{"F": true, "E": false, "G": false} {
+		if contains(depGraph.TransDepList, dep) != want {
+			t.Errorf("transitive dependency %s: expected %v, got %v", dep, want, depGraph.TransDepList)
+		}
+	}
+}
+
 func Test_generateGraph_skipsMalformedLines(t *testing.T) {
 	depGraph := generateGraph(`A B@v1.0.0
 malformed
@@ -698,6 +725,37 @@ A C@v1.0.0`, nil)
 	}
 	if !contains(depGraph.DirectDepList, "B") || !contains(depGraph.DirectDepList, "C") {
 		t.Fatalf("expected B and C to be direct deps, got %v", depGraph.DirectDepList)
+	}
+}
+
+func Test_generateGraph_skipsGoAndToolchainRequirements(t *testing.T) {
+	depGraph := generateGraph(`A go@1.27.0
+A B@v1.0.0
+B@v1.0.0 go@1.21
+B@v1.0.0 toolchain@go1.21.0
+B@v1.0.0 C@v1.0.0`, nil)
+
+	for _, name := range []string{"go", "toolchain"} {
+		if contains(depGraph.DirectDepList, name) || contains(depGraph.TransDepList, name) {
+			t.Fatalf("expected %s not to be a dependency, got direct %v transitive %v", name, depGraph.DirectDepList, depGraph.TransDepList)
+		}
+	}
+	if !contains(depGraph.DirectDepList, "B") || !contains(depGraph.TransDepList, "C") {
+		t.Fatalf("expected B direct and C transitive, got direct %v transitive %v", depGraph.DirectDepList, depGraph.TransDepList)
+	}
+}
+
+func Test_longestChainLength_edgeAndStartOrder(t *testing.T) {
+	// B and C require each other. The search this replaces gave 4 or 3 by edge order.
+	for _, graph := range []map[string][]string{
+		{"A": {"B", "C"}, "B": {"C"}, "C": {"B", "D"}},
+		{"A": {"C", "B"}, "B": {"C"}, "C": {"D", "B"}},
+	} {
+		for _, starts := range [][]string{{"A", "X"}, {"X", "A"}} {
+			if got := longestChainLength(starts, graph); got != 4 {
+				t.Errorf("starts %v, graph %v: expected 4, got %d", starts, graph, got)
+			}
+		}
 	}
 }
 

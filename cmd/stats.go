@@ -47,7 +47,7 @@ var statsCmd = &cobra.Command{
 	1. Direct Dependencies: Total number of dependencies required by the mainModule(s) directly
 	2. Transitive Dependencies: Total number of transitive dependencies (dependencies which are further needed by direct dependencies of the project)
 	3. Total Dependencies: Total number of dependencies of the mainModule(s)
-	4. Max Depth of Dependencies: Length of the longest chain starting from the first mainModule; defaults to length from the first module encountered in "go mod graph" output`,
+	4. Max Depth of Dependencies: Number of modules on the longest dependency chain starting from any mainModule; modules that require each other in a cycle are all counted`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) != 0 {
 			return fmt.Errorf("stats does not take any arguments")
@@ -92,12 +92,7 @@ func computeStatsSnapshot(mods []string, excludes []string, includeSplit bool) (
 	if len(depGraph.MainModules) == 0 {
 		return nil, fmt.Errorf("no main modules remain after exclusions; adjust --exclude-modules or --mainModules")
 	}
-	var longestChain Chain
-	if len(depGraph.MainModules) > 0 {
-		var temp Chain
-		longestChain = getLongestChain(depGraph.MainModules[0], depGraph.Graph, temp, map[string]Chain{})
-	}
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(depGraph.MainModules, depGraph.Graph)
 	directDeps := len(depGraph.DirectDepList)
 	transitiveDeps := len(depGraph.TransDepList)
 	allDeps := getAllDeps(depGraph.DirectDepList, depGraph.TransDepList)
@@ -251,40 +246,63 @@ func runStatsCompare(cmd *cobra.Command) error {
 	return nil
 }
 
-// get the longest chain starting from currentDep
-func getLongestChain(currentDep string, graph map[string][]string, currentChain Chain, longestChains map[string]Chain) Chain {
-	// fmt.Println(strings.Repeat("  ", len(currentChain)), currentDep)
+// longestChainLength returns the number of modules on the longest dependency
+// chain starting at one of the given modules. Modules that require each other
+// in a cycle (found with Tarjan's algorithm) are counted together, so the
+// order of the edges does not change the result.
+func longestChainLength(starts []string, graph map[string][]string) int {
+	index := map[string]int{} // order of the first visit
+	low := map[string]int{}
+	group := map[string]int{} // module -> its completed group
+	var length []int          // group -> longest chain starting in it
+	var stack []string
 
-	// already computed
-	if longestChain, ok := longestChains[currentDep]; ok {
-		return longestChain
-	}
-
-	deps := graph[currentDep]
-
-	if len(deps) == 0 {
-		// we have no dependencies, our longest chain is just us
-		longestChains[currentDep] = Chain{currentDep}
-		return longestChains[currentDep]
-	}
-
-	if contains(currentChain, currentDep) {
-		// we've already been visited in the current chain, avoid cycles but also don't record a longest chain for currentDep
-		return nil
-	}
-
-	currentChain = append(currentChain, currentDep)
-	// find the longest dependency chain
-	var longestDepChain Chain
-	for _, dep := range deps {
-		depChain := getLongestChain(dep, graph, currentChain, longestChains)
-		if len(depChain) > len(longestDepChain) {
-			longestDepChain = depChain
+	var visit func(v string)
+	visit = func(v string) {
+		index[v] = len(index)
+		low[v] = index[v]
+		stack = append(stack, v)
+		for _, w := range graph[v] {
+			if _, seen := index[w]; !seen {
+				visit(w)
+				low[v] = min(low[v], low[w])
+			} else if _, done := group[w]; !done {
+				low[v] = min(low[v], index[w])
+			}
 		}
+		if low[v] != index[v] {
+			return
+		}
+		id := len(length)
+		var members []string
+		for {
+			w := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			group[w] = id
+			members = append(members, w)
+			if w == v {
+				break
+			}
+		}
+		longest := 0
+		for _, m := range members {
+			for _, w := range graph[m] {
+				if group[w] != id {
+					longest = max(longest, length[group[w]])
+				}
+			}
+		}
+		length = append(length, len(members)+longest)
 	}
-	// prepend ourselves to the longest of our dependencies' chains and persist
-	longestChains[currentDep] = append(Chain{currentDep}, longestDepChain...)
-	return longestChains[currentDep]
+
+	longest := 0
+	for _, s := range starts {
+		if _, seen := index[s]; !seen {
+			visit(s)
+		}
+		longest = max(longest, length[group[s]])
+	}
+	return longest
 }
 
 func init() {

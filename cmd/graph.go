@@ -256,8 +256,17 @@ func getFileContentsForAllDepsWithTypes(overview *DependencyOverview, showTypes 
 	if len(overview.MainModules) == 0 {
 		return ""
 	}
-	// color the main module as yellow
+	// color the main modules as yellow; the first one is "MainNode"
 	data := colorMainNode(overview.MainModules[0])
+	for _, m := range overview.MainModules[1:] {
+		data += fmt.Sprintf("\"%s\" [style=\"filled\" color=\"yellow\"]\n", m)
+	}
+	nodeID := func(module string) string {
+		if module == overview.MainModules[0] {
+			return "MainNode"
+		}
+		return module
+	}
 
 	// Create a set of main modules for quick lookup
 	mainModSet := make(map[string]bool)
@@ -272,15 +281,13 @@ func getFileContentsForAllDepsWithTypes(overview *DependencyOverview, showTypes 
 	}
 
 	allDeps := getAllDeps(overview.DirectDepList, overview.TransDepList)
-	allDeps = append(allDeps, overview.MainModules[0])
-	sort.Strings(allDeps)
+	allDeps = uniqueStrings(append(allDeps, overview.MainModules...))
 
 	for _, dep := range allDeps {
 		_, ok := overview.Graph[dep]
 		if !ok {
 			continue
 		}
-		// main module can never be a neighbour
 		for _, neighbour := range overview.Graph[dep] {
 			var edgeAttrs string
 			if showTypes {
@@ -293,12 +300,7 @@ func getFileContentsForAllDepsWithTypes(overview *DependencyOverview, showTypes 
 				}
 			}
 
-			if mainModSet[dep] {
-				// for the main module use a colored node
-				data += fmt.Sprintf("\"MainNode\" -> \"%s\"%s\n", neighbour, edgeAttrs)
-			} else {
-				data += fmt.Sprintf("\"%s\" -> \"%s\"%s\n", dep, neighbour, edgeAttrs)
-			}
+			data += fmt.Sprintf("\"%s\" -> \"%s\"%s\n", nodeID(dep), nodeID(neighbour), edgeAttrs)
 		}
 	}
 	return data
