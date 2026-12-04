@@ -46,7 +46,6 @@ const (
 	svgFontSize     = 11.0
 	svgCharWidth    = 6.8
 	svgMinWidth     = 500.0
-	svgMaxWidth     = 2400.0
 )
 
 func outputWhySVG(result WhyResult) error {
@@ -117,7 +116,8 @@ func outputWhySVG(result WhyResult) error {
 			maxLayerWidth = tw
 		}
 	}
-	svgWidth := math.Max(svgMinWidth, math.Min(svgMaxWidth, maxLayerWidth+2*svgPaddingX))
+	// No upper bound: layers are centred, so a capped canvas cuts the outer boxes of a wider layer.
+	svgWidth := math.Max(svgMinWidth, maxLayerWidth+2*svgPaddingX)
 	svgHeight := svgPaddingTop + float64(numLayers-1)*svgLayerSpacing + svgNodeHeight + 40
 
 	// Compute positions (centered per layer)
