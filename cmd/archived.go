@@ -88,6 +88,24 @@ var knownGitHubMirrors = map[string]func(string) string{
 		}
 		return ""
 	},
+	// gopkg.in names itself as the repository root in its go-import tag.
+	// gopkg.in/pkg.v3 -> go-pkg/pkg, gopkg.in/user/pkg.v3 -> user/pkg
+	"gopkg.in/": func(mod string) string {
+		parts := strings.Split(strings.TrimPrefix(mod, "gopkg.in/"), "/")
+		if len(parts) > 2 {
+			parts = parts[:2]
+		}
+		last := parts[len(parts)-1]
+		idx := strings.LastIndex(last, ".v")
+		if idx <= 0 || !isAllDigits(last[idx+2:]) {
+			return ""
+		}
+		pkg := last[:idx]
+		if len(parts) == 1 {
+			return "go-" + pkg + "/" + pkg
+		}
+		return parts[0] + "/" + pkg
+	},
 }
 
 // skipPrefixes are module path prefixes known to not be on GitHub.
@@ -410,10 +428,9 @@ func resolveOneVanityURL(client *http.Client, modPath string) string {
 		return ""
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return ""
-	}
 
+	// The status is not checked: like the go command, read the tag from any
+	// answer (gonum.org serves its go-import tags on a 404 page).
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)) // 1MB limit
 	if err != nil {
 		return ""
@@ -433,7 +450,8 @@ func resolveRepoFromGoImport(body string, modPath string) string {
 			continue
 		}
 		fields := strings.Fields(m[1])
-		if len(fields) != 3 {
+		// The optional fourth field is a subdirectory of the repository.
+		if len(fields) != 3 && len(fields) != 4 {
 			continue
 		}
 		prefix, vcs, repoRoot := fields[0], fields[1], fields[2]

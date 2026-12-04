@@ -1,6 +1,11 @@
 package cmd
 
-import "testing"
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
 
 func TestResolveRepoFromGoImport(t *testing.T) {
 	body := `<html><head>
@@ -31,5 +36,51 @@ func TestResolveRepoFromGoImportIgnoresNonMatchingOrNonGit(t *testing.T) {
 	got := resolveRepoFromGoImport(body, "example.com/mod")
 	if got != "" {
 		t.Fatalf("expected empty repo, got %q", got)
+	}
+}
+
+func TestResolveRepoFromGoImportSubdirectoryField(t *testing.T) {
+	body := `<html><head>
+<meta name="go-import" content="cyphar.com/go-pathrs git https://github.com/cyphar/libpathrs go-pathrs">
+</head></html>`
+	got := resolveRepoFromGoImport(body, "cyphar.com/go-pathrs")
+	if got != "cyphar/libpathrs" {
+		t.Fatalf("expected cyphar/libpathrs, got %q", got)
+	}
+}
+
+func TestResolveGopkgIn(t *testing.T) {
+	resolver := knownGitHubMirrors["gopkg.in/"]
+	for mod, want := range map[string]string{
+		"gopkg.in/yaml.v3":                 "go-yaml/yaml",
+		"gopkg.in/check.v1":                "go-check/check",
+		"gopkg.in/inf.v0":                  "go-inf/inf",
+		"gopkg.in/evanphx/json-patch.v4":   "evanphx/json-patch",
+		"gopkg.in/natefinch/lumberjack.v2": "natefinch/lumberjack",
+		"gopkg.in/yaml":                    "",
+		"gopkg.in/yaml.vX":                 "",
+	} {
+		if got := resolver(mod); got != want {
+			t.Errorf("%s: expected %q, got %q", mod, want, got)
+		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestResolveOneVanityURLReadsTagFromNotFoundPage(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`<meta name="go-import" content="gonum.org/v1/gonum git https://github.com/gonum/gonum">`)),
+			Request:    r,
+		}, nil
+	})}
+	got := resolveOneVanityURL(client, "gonum.org/v1/gonum")
+	if got != "gonum/gonum" {
+		t.Fatalf("expected gonum/gonum, got %q", got)
 	}
 }
