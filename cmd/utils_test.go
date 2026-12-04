@@ -295,6 +295,25 @@ func Test_getChains_cycle_2(t *testing.T) {
 }
 
 // order matters
+func Test_getFileContentsForAllDeps_everyMainModule(t *testing.T) {
+	overview := &DependencyOverview{
+		Graph:         map[string][]string{"A": {"C"}, "B": {"A", "D"}, "C": {"D"}},
+		DirectDepList: []string{"C", "D"},
+		TransDepList:  []string{"D"},
+		MainModules:   []string{"A", "B"},
+	}
+	want := `MainNode [label="A", style="filled" color="yellow"]
+"B" [style="filled" color="yellow"]
+"MainNode" -> "C"
+"B" -> "MainNode"
+"B" -> "D"
+"C" -> "D"
+`
+	if got := getFileContentsForAllDeps(overview); got != want {
+		t.Errorf("expected:\n%s\ngot:\n%s", want, got)
+	}
+}
+
 func Test_isSliceSame_Pass(t *testing.T) {
 	a := []string{"A", "B", "C", "D"}
 	b := []string{"A", "B", "C", "D"}
