@@ -84,3 +84,34 @@ func TestResolveOneVanityURLReadsTagFromNotFoundPage(t *testing.T) {
 		t.Fatalf("expected gonum/gonum, got %q", got)
 	}
 }
+
+func TestCheckArchivedReposFailsWithoutAnAnswer(t *testing.T) {
+	orig := http.DefaultTransport
+	defer func() { http.DefaultTransport = orig }()
+
+	for name, tc := range map[string]struct {
+		status  int
+		body    string
+		wantErr bool
+	}{
+		"http error":         {http.StatusUnauthorized, `{"message":"Bad credentials"}`, true},
+		"errors and no data": {http.StatusOK, `{"errors":[{"message":"API rate limit exceeded"}]}`, true},
+		"one repo not found": {http.StatusOK, `{"data":{"r0":null},"errors":[{"message":"Could not resolve to a Repository"}]}`, false},
+	} {
+		http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: tc.status,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(tc.body)),
+				Request:    r,
+			}, nil
+		})
+		_, warnings, err := checkArchivedRepos([]string{"acme/gone"}, "token")
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s: got error %v, want error %v", name, err, tc.wantErr)
+		}
+		if !tc.wantErr && len(warnings) == 0 {
+			t.Errorf("%s: expected a warning", name)
+		}
+	}
+}

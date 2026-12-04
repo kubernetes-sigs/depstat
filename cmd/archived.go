@@ -45,6 +45,7 @@ type ArchivedDep struct {
 type ArchivedResult struct {
 	Archived   []ArchivedDep `json:"archived"`
 	Unresolved []string      `json:"unresolved,omitempty"`
+	Warnings   []string      `json:"warnings,omitempty"`
 }
 
 // goModule represents a Go module dependency from `go list -m -json`.
@@ -217,7 +218,11 @@ func runArchived(cmd *cobra.Command, args []string) error {
 	sort.Strings(repos)
 
 	fmt.Fprintf(os.Stderr, "\nChecking %d unique GitHub repos for archived status...\n", len(repos))
-	archivedSet, warnings := checkArchivedRepos(repos, token)
+	archivedSet, warnings, err := checkArchivedRepos(repos, token)
+	if err != nil {
+		// No answer from GitHub is not "nothing is archived".
+		return fmt.Errorf("checking archived status: %w", err)
+	}
 
 	// Build output
 	var archivedDeps []ArchivedDep
@@ -241,6 +246,7 @@ func runArchived(cmd *cobra.Command, args []string) error {
 	result := ArchivedResult{
 		Archived:   archivedDeps,
 		Unresolved: unresolved,
+		Warnings:   warnings,
 	}
 	if result.Archived == nil {
 		result.Archived = []ArchivedDep{}
@@ -485,7 +491,7 @@ func extractGitHubRepoFromURL(raw string) string {
 
 // checkArchivedRepos uses the GitHub GraphQL API to batch-check repos for
 // archived status.
-func checkArchivedRepos(repos []string, token string) (archivedSet map[string]bool, warnings []string) {
+func checkArchivedRepos(repos []string, token string) (archivedSet map[string]bool, warnings []string, err error) {
 	archivedSet = make(map[string]bool)
 	const batchSize = 50
 
@@ -496,7 +502,10 @@ func checkArchivedRepos(repos []string, token string) (archivedSet map[string]bo
 		}
 		batch := repos[i:end]
 
-		archived, warn := graphQLBatchCheck(batch, token)
+		archived, warn, err := graphQLBatchCheck(batch, token)
+		if err != nil {
+			return nil, nil, err
+		}
 		for _, repo := range archived {
 			archivedSet[repo] = true
 		}
@@ -504,13 +513,13 @@ func checkArchivedRepos(repos []string, token string) (archivedSet map[string]bo
 
 		fmt.Fprintf(os.Stderr, "  Checked %d/%d repos...\n", end, len(repos))
 	}
-	return archivedSet, warnings
+	return archivedSet, warnings, nil
 }
 
 // graphQLBatchCheck checks a batch of repos via a single GraphQL query.
 // It maps results back using the query alias index so that renamed repos
 // (e.g. flynn/go-shlex -> flynn-archive/go-shlex) are correctly associated.
-func graphQLBatchCheck(repos []string, token string) (archived []string, warnings []string) {
+func graphQLBatchCheck(repos []string, token string) (archived []string, warnings []string, err error) {
 	var query strings.Builder
 	query.WriteString("{\n")
 	for idx, repo := range repos {
@@ -529,8 +538,7 @@ func graphQLBatchCheck(repos []string, token string) (archived []string, warning
 
 	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(bodyBytes))
 	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("failed to create request: %v", err))
-		return nil, warnings
+		return nil, nil, fmt.Errorf("failed to create request: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "bearer "+token)
@@ -538,20 +546,21 @@ func graphQLBatchCheck(repos []string, token string) (archived []string, warning
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("GraphQL request failed: %v", err))
-		return nil, warnings
+		return nil, nil, fmt.Errorf("GraphQL request failed: %v", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-		warnings = append(warnings, fmt.Sprintf("GraphQL request failed: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body))))
-		return nil, warnings
+		return nil, nil, fmt.Errorf("GraphQL request failed: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
 	var result graphQLResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		warnings = append(warnings, fmt.Sprintf("failed to decode GraphQL response: %v", err))
-		return nil, warnings
+		return nil, nil, fmt.Errorf("failed to decode GraphQL response: %v", err)
+	}
+	if len(result.Data) == 0 && len(result.Errors) > 0 {
+		// Errors and no data at all (a rate limit, for example) is a failed query.
+		return nil, nil, fmt.Errorf("GraphQL query failed: %s", result.Errors[0].Message)
 	}
 
 	for _, e := range result.Errors {
@@ -570,7 +579,7 @@ func graphQLBatchCheck(repos []string, token string) (archived []string, warning
 			archived = append(archived, repo)
 		}
 	}
-	return archived, warnings
+	return archived, warnings, nil
 }
 
 func init() {
