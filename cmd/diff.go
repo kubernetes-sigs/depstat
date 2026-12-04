@@ -415,17 +415,11 @@ func buildSplitResult(result DiffResult, beforeGraph, afterGraph *DependencyOver
 }
 
 func computeStats(depGraph *DependencyOverview) DiffStats {
-	maxDepth := 0
-	if len(depGraph.MainModules) > 0 {
-		var temp Chain
-		longestChain := getLongestChain(depGraph.MainModules[0], depGraph.Graph, temp, map[string]Chain{})
-		maxDepth = len(longestChain)
-	}
 	return DiffStats{
 		DirectDeps: len(depGraph.DirectDepList),
 		TransDeps:  len(depGraph.TransDepList),
 		TotalDeps:  len(getAllDeps(depGraph.DirectDepList, depGraph.TransDepList)),
-		MaxDepth:   maxDepth,
+		MaxDepth:   longestChainLength(depGraph.MainModules, depGraph.Graph),
 	}
 }
 

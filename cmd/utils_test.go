@@ -55,8 +55,7 @@ func Test_getChains_simple(t *testing.T) {
 
 	var chains []Chain
 	var temp Chain
-	longestChain := getLongestChain("A", graph, temp, map[string]Chain{})
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(mainModules, graph)
 	getAllChains("A", graph, temp, &chains)
 	cycles := findAllCycles(graph)
 
@@ -101,13 +100,6 @@ func Test_getChains_simple(t *testing.T) {
 	if maxDepth != 5 {
 		t.Errorf("Max depth of dependencies was incorrect")
 	}
-
-	correctLongestChain := Chain{"A", "B", "E", "F", "H"}
-
-	if !isSliceSame(correctLongestChain, longestChain) {
-		t.Errorf("First longest path was incorrect")
-	}
-
 }
 
 func Test_getChains_cycle(t *testing.T) {
@@ -146,8 +138,7 @@ func Test_getChains_cycle(t *testing.T) {
 
 	var chains []Chain
 	var temp Chain
-	longestChain := getLongestChain("A", graph, temp, map[string]Chain{})
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(mainModules, graph)
 	getAllChains("A", graph, temp, &chains)
 	cycles := findAllCycles(graph)
 
@@ -195,11 +186,6 @@ func Test_getChains_cycle(t *testing.T) {
 	if maxDepth != 6 {
 		t.Errorf("Max depth of dependencies was incorrect")
 	}
-
-	correctLongestChain := []string{"A", "B", "D", "F", "G", "H"}
-	if !isSliceSame(longestChain, correctLongestChain) {
-		t.Errorf("Longest path was incorrect")
-	}
 }
 
 func Test_getChains_cycle_2(t *testing.T) {
@@ -237,8 +223,7 @@ func Test_getChains_cycle_2(t *testing.T) {
 
 	var chains []Chain
 	var temp Chain
-	longestChain := getLongestChain("A", graph, temp, map[string]Chain{})
-	maxDepth := len(longestChain)
+	maxDepth := longestChainLength(mainModules, graph)
 	getAllChains("A", graph, temp, &chains)
 	cycles := findAllCycles(graph)
 
@@ -306,11 +291,6 @@ func Test_getChains_cycle_2(t *testing.T) {
 	}
 	if !foundCyc2 {
 		t.Errorf("Expected cycle C-E-F-D-C not found in %v", cycles)
-	}
-
-	correctLongestChain := []string{"A", "B", "C", "E", "F", "D"}
-	if !isSliceSame(longestChain, correctLongestChain) {
-		t.Errorf("Longest path was incorrect")
 	}
 }
 
@@ -715,6 +695,20 @@ B@v1.0.0 C@v1.0.0`, nil)
 	}
 	if !contains(depGraph.DirectDepList, "B") || !contains(depGraph.TransDepList, "C") {
 		t.Fatalf("expected B direct and C transitive, got direct %v transitive %v", depGraph.DirectDepList, depGraph.TransDepList)
+	}
+}
+
+func Test_longestChainLength_edgeAndStartOrder(t *testing.T) {
+	// B and C require each other. The search this replaces gave 4 or 3 by edge order.
+	for _, graph := range []map[string][]string{
+		{"A": {"B", "C"}, "B": {"C"}, "C": {"B", "D"}},
+		{"A": {"C", "B"}, "B": {"C"}, "C": {"D", "B"}},
+	} {
+		for _, starts := range [][]string{{"A", "X"}, {"X", "A"}} {
+			if got := longestChainLength(starts, graph); got != 4 {
+				t.Errorf("starts %v, graph %v: expected 4, got %d", starts, graph, got)
+			}
+		}
 	}
 }
 
