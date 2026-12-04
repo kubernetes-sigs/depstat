@@ -520,6 +520,10 @@ func generateGraph(goModGraphOutputString string, mainModules []string) Dependen
 			depGraph.MainModules = append(depGraph.MainModules, lhs.name)
 		}
 		rhs := parseModule(words[1])
+		// A required go or toolchain version is not a dependency either.
+		if rhs.name == "go" || strings.HasPrefix(rhs.name, "toolchain") {
+			continue
+		}
 
 		// remember the order we observed lhs modules in
 		if len(versionedGraph[lhs]) == 0 {

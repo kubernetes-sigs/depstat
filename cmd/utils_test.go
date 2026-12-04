@@ -701,6 +701,23 @@ A C@v1.0.0`, nil)
 	}
 }
 
+func Test_generateGraph_skipsGoAndToolchainRequirements(t *testing.T) {
+	depGraph := generateGraph(`A go@1.27.0
+A B@v1.0.0
+B@v1.0.0 go@1.21
+B@v1.0.0 toolchain@go1.21.0
+B@v1.0.0 C@v1.0.0`, nil)
+
+	for _, name := range []string{"go", "toolchain"} {
+		if contains(depGraph.DirectDepList, name) || contains(depGraph.TransDepList, name) {
+			t.Fatalf("expected %s not to be a dependency, got direct %v transitive %v", name, depGraph.DirectDepList, depGraph.TransDepList)
+		}
+	}
+	if !contains(depGraph.DirectDepList, "B") || !contains(depGraph.TransDepList, "C") {
+		t.Fatalf("expected B direct and C transitive, got direct %v transitive %v", depGraph.DirectDepList, depGraph.TransDepList)
+	}
+}
+
 func Test_computeStats_noMainModule(t *testing.T) {
 	stats := computeStats(&DependencyOverview{
 		Graph:         map[string][]string{"A": {"B"}},
