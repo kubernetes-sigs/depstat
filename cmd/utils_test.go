@@ -574,6 +574,12 @@ func Test_versionGreater(t *testing.T) {
 	if versionGreater("v1.2.3", "v1.2.3") {
 		t.Fatalf("equal versions should not compare as greater")
 	}
+	if !versionGreater("v1.36.12", "v1.36.12-0.20260120151049-f2248ac996af") {
+		t.Fatalf("expected a release to be greater than a pseudo-version before it")
+	}
+	if !versionGreater("v1.0.0-rc.10", "v1.0.0-rc.9") {
+		t.Fatalf("expected numeric pre-release identifiers to compare as numbers")
+	}
 }
 
 func Test_computeVersionChanges(t *testing.T) {
@@ -682,6 +688,28 @@ D@v2 G@v2`, mainModules)
 
 	if !isSliceSame(depGraph.TransDepList, transitiveDependencyList) {
 		t.Errorf("Expected transitive dependencies are %s but got %s", transitiveDependencyList, depGraph.TransDepList)
+	}
+}
+
+func Test_generateGraph_selectsHighestVersion(t *testing.T) {
+	// A does not list D: D@v1.0.0 is reached first and D@v1.2.0 is selected.
+	// A@v0.9.0 is an old version of the main module and is not used.
+	depGraph := generateGraph(`A B@v1.0.0
+A C@v1.0.0
+B@v1.0.0 D@v1.0.0
+C@v1.0.0 D@v1.2.0
+C@v1.0.0 A@v0.9.0
+D@v1.0.0 E@v1.0.0
+D@v1.2.0 F@v1.0.0
+A@v0.9.0 G@v1.0.0`, nil)
+
+	if depGraph.Versions["D"] != "v1.2.0" {
+		t.Errorf("expected D version v1.2.0, got %s", depGraph.Versions["D"])
+	}
+	for dep, want := range map[string]bool{"F": true, "E": false, "G": false} {
+		if contains(depGraph.TransDepList, dep) != want {
+			t.Errorf("transitive dependency %s: expected %v, got %v", dep, want, depGraph.TransDepList)
+		}
 	}
 }
 
