@@ -50,9 +50,10 @@ type ArchivedResult struct {
 
 // goModule represents a Go module dependency from `go list -m -json`.
 type goModule struct {
-	Path    string `json:"Path"`
-	Version string `json:"Version,omitempty"`
-	Main    bool   `json:"Main,omitempty"`
+	Path    string    `json:"Path"`
+	Version string    `json:"Version,omitempty"`
+	Main    bool      `json:"Main,omitempty"`
+	Replace *goModule `json:"Replace,omitempty"`
 }
 
 // graphQL types for GitHub API responses.
@@ -181,6 +182,10 @@ func runArchived(cmd *cobra.Command, args []string) error {
 
 	for _, mod := range modules {
 		if mod.Main {
+			continue
+		}
+		// A module replaced by a local directory is not fetched from its upstream.
+		if mod.Replace != nil && mod.Replace.Version == "" {
 			continue
 		}
 		if strings.HasPrefix(mod.Path, "github.com/") {
