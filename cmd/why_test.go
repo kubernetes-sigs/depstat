@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -164,6 +165,34 @@ func TestOutputWhySVGWithPrecomputedGraph(t *testing.T) {
 		if !strings.Contains(output, "<title>"+node+"</title>") {
 			t.Errorf("expected node %s in SVG output", node)
 		}
+	}
+}
+
+func TestOutputWhySVGWideLayerStaysOnCanvas(t *testing.T) {
+	result := WhyResult{
+		Target:      "T",
+		Found:       true,
+		MainModules: []string{"A"},
+		NodeSet:     map[string]bool{"A": true, "T": true},
+		EdgeSet:     map[svgEdge]bool{},
+	}
+	// 20 boxes of 160 px in one layer need 3,656 px.
+	for i := 0; i < 20; i++ {
+		dep := fmt.Sprintf("dep%02d", i)
+		result.NodeSet[dep] = true
+		result.EdgeSet[svgEdge{"A", dep}] = true
+		result.EdgeSet[svgEdge{dep, "T"}] = true
+		result.DirectDeps = append(result.DirectDeps, dep)
+	}
+
+	output := captureStdout(t, func() {
+		if err := outputWhySVG(result); err != nil {
+			t.Fatalf("outputWhySVG returned error: %v", err)
+		}
+	})
+
+	if strings.Contains(output, `<rect x="-`) {
+		t.Fatal("expected no node box left of the canvas")
 	}
 }
 
