@@ -85,6 +85,19 @@ func TestResolveOneVanityURLReadsTagFromNotFoundPage(t *testing.T) {
 	}
 }
 
+func TestArchivedRefusesVanityConcurrencyBelowOne(t *testing.T) {
+	orig := vanityConcurrency
+	defer func() { vanityConcurrency = orig }()
+
+	for _, n := range []int{0, -1} {
+		vanityConcurrency = n
+		err := runArchived(archivedCmd, nil)
+		if err == nil || !strings.Contains(err.Error(), "--vanity-concurrency must be at least 1") {
+			t.Errorf("%d: expected an error about --vanity-concurrency, got %v", n, err)
+		}
+	}
+}
+
 func TestCheckArchivedReposFailsWithoutAnAnswer(t *testing.T) {
 	orig := http.DefaultTransport
 	defer func() { http.DefaultTransport = orig }()
