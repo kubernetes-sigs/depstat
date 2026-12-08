@@ -177,6 +177,19 @@ Or use a token file:
 depstat archived --dir "${K8S_DIR}" --github-token-path /etc/github/token --json > archived.json
 ```
 
+### `advisories`
+
+`advisories` lists the published security advisories of dependency repositories that the GitHub Advisory Database does not have, so scanners that read that database do not show them. It needs a token, and the token should have no security access to the dependency repositories.
+
+```bash
+depstat advisories --dir "${K8S_DIR}" --github-token-path /etc/github/token --json > advisories.json
+
+# Advisories to act on or to read
+jq -r '.advisories[] | select(.status == "in-range" or .status == "below-patched" or .status == "unknown") | "\(.status) \(.ghsaId) \(.url)"' advisories.json
+```
+
+Each advisory has a `status`: `in-range`, `below-patched`, `unknown`, `out-of-range` or `not-a-dependency`. The package name and the version range of an advisory are free text, so only a name that is the path of a module can be `in-range` or `below-patched`; `unknown` means that someone has to read the advisory. The status says what the advisory declares, not whether the code is reached. `--all` also lists the advisories that the database has.
+
 ## CI Mapping (Kubernetes test-infra patterns)
 
 These are the main patterns used in Kubernetes test-infra:
