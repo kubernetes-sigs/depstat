@@ -46,7 +46,7 @@ Run `depstat help` for full command help.
 
 The `--mainModules` / `-m` flag accepts a comma-separated list of module names to treat as "main" modules. This is essential for multi-module repositories like Kubernetes, where both the root module and all staging modules should be treated as first-party code rather than external dependencies. Without `-m`, depstat auto-detects a single main module from `go list -m`.
 
-Use `depstat stats --split-test-only` to separate totals into test-only and non-test dependency sections (classified via `go mod why -m`).
+Use `depstat stats --split-test-only` to separate totals into test-only and non-test dependency sections (classified via `go mod why -m`). The split also reports the modules that are in the graph but that no package of the main module needs (`notNeededDependencies`); they are part of the non-test total.
 
 `depstat diff` includes a high-signal `Summary` section and reports `Version Changes` by default.  
 Use `depstat diff --stats` for a compact before/after/delta stats report without listing dependencies.

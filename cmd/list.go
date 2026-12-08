@@ -48,12 +48,13 @@ var listCmd = &cobra.Command{
 		sort.Strings(allDeps)
 
 		if listSplitTestOnly {
-			testOnlySet, err := classifyTestDeps(allDeps)
+			testOnlySet, notNeededSet, err := classifyDeps(allDeps)
 			if err != nil {
 				return fmt.Errorf("failed to classify dependencies: %w", err)
 			}
 			nonTest := filterDepsByTestStatus(allDeps, testOnlySet, false)
 			testOnly := filterDepsByTestStatus(allDeps, testOnlySet, true)
+			notNeeded := filterDepsByTestStatus(allDeps, notNeededSet, true)
 			sort.Strings(nonTest)
 			sort.Strings(testOnly)
 			if listVerbose {
@@ -66,18 +67,22 @@ var listCmd = &cobra.Command{
 					All       []string `json:"allDependencies"`
 					NonTest   []string `json:"nonTestDependencies"`
 					TestOnly  []string `json:"testOnlyDependencies"`
+					NotNeeded []string `json:"notNeededDependencies"`
 					MainMods  []string `json:"mainModules"`
 					Total     int      `json:"totalDependencies"`
 					NonTestN  int      `json:"nonTestCount"`
 					TestOnlyN int      `json:"testOnlyCount"`
+					NotNeedN  int      `json:"notNeededCount"`
 				}{
 					All:       allDeps,
 					NonTest:   nonTest,
 					TestOnly:  testOnly,
+					NotNeeded: notNeeded,
 					MainMods:  depGraph.MainModules,
 					Total:     len(allDeps),
 					NonTestN:  len(nonTest),
 					TestOnlyN: len(testOnly),
+					NotNeedN:  len(notNeeded),
 				}
 				outputRaw, err := json.MarshalIndent(outputObj, "", "\t")
 				if err != nil {
@@ -90,6 +95,8 @@ var listCmd = &cobra.Command{
 			printDeps(nonTest)
 			fmt.Printf("\nTest-only dependencies (%d):\n", len(testOnly))
 			printDeps(testOnly)
+			fmt.Printf("\nNot-needed dependencies, part of the non-test list (%d):\n", len(notNeeded))
+			printDeps(notNeeded)
 		} else {
 			if listJSONOutput {
 				outputObj := struct {

@@ -70,6 +70,7 @@ type StatsSnapshot struct {
 	MaxDepth      int      `json:"maxDepthOfDependencies"`
 	TestOnlyDeps  *int     `json:"testOnlyDependencies,omitempty"`
 	NonTestOnly   *int     `json:"nonTestOnlyDependencies,omitempty"`
+	NotNeeded     *int     `json:"notNeededDependencies,omitempty"`
 	MainModules   []string `json:"mainModules,omitempty"`
 	ExcludeValues []string `json:"excludeModules,omitempty"`
 }
@@ -108,14 +109,16 @@ func computeStatsSnapshot(mods []string, excludes []string, includeSplit bool) (
 	}
 
 	if includeSplit {
-		testOnlySet, err := classifyTestDeps(allDeps)
+		testOnlySet, notNeededSet, err := classifyDeps(allDeps)
 		if err != nil {
 			return nil, fmt.Errorf("failed to classify dependencies as test-only/non-test: %w", err)
 		}
 		testOnlyDeps := len(filterDepsByTestStatus(allDeps, testOnlySet, true))
 		nonTestOnlyDeps := len(filterDepsByTestStatus(allDeps, testOnlySet, false))
+		notNeededDeps := len(filterDepsByTestStatus(allDeps, notNeededSet, true))
 		result.TestOnlyDeps = &testOnlyDeps
 		result.NonTestOnly = &nonTestOnlyDeps
+		result.NotNeeded = &notNeededDeps
 	}
 
 	return result, nil
@@ -130,6 +133,9 @@ func renderStatsSnapshot(result *StatsSnapshot, mods []string, excludes []string
 		if result.TestOnlyDeps != nil && result.NonTestOnly != nil {
 			fmt.Printf("Test-only Dependencies: %d \n", *result.TestOnlyDeps)
 			fmt.Printf("Non-test Dependencies: %d \n", *result.NonTestOnly)
+		}
+		if result.NotNeeded != nil {
+			fmt.Printf("Not-needed Dependencies (part of non-test): %d \n", *result.NotNeeded)
 		}
 	}
 	if verbose {
@@ -149,6 +155,7 @@ func renderStatsSnapshot(result *StatsSnapshot, mods []string, excludes []string
 			MaxDepth     int  `json:"maxDepthOfDependencies"`
 			TestOnlyDeps *int `json:"testOnlyDependencies,omitempty"`
 			NonTestOnly  *int `json:"nonTestOnlyDependencies,omitempty"`
+			NotNeeded    *int `json:"notNeededDependencies,omitempty"`
 		}{
 			DirectDeps:   result.DirectDeps,
 			TransDeps:    result.TransDeps,
@@ -156,6 +163,7 @@ func renderStatsSnapshot(result *StatsSnapshot, mods []string, excludes []string
 			MaxDepth:     result.MaxDepth,
 			TestOnlyDeps: result.TestOnlyDeps,
 			NonTestOnly:  result.NonTestOnly,
+			NotNeeded:    result.NotNeeded,
 		}
 		outputRaw, err := json.MarshalIndent(outputObj, "", "\t")
 		if err != nil {
@@ -164,9 +172,9 @@ func renderStatsSnapshot(result *StatsSnapshot, mods []string, excludes []string
 		fmt.Print(string(outputRaw))
 	}
 	if csvOutput {
-		if result.TestOnlyDeps != nil && result.NonTestOnly != nil {
-			fmt.Println("Direct,Transitive,Total,MaxDepth,TestOnly,NonTestOnly")
-			fmt.Printf("%d,%d,%d,%d,%d,%d\n", result.DirectDeps, result.TransDeps, result.TotalDeps, result.MaxDepth, *result.TestOnlyDeps, *result.NonTestOnly)
+		if result.TestOnlyDeps != nil && result.NonTestOnly != nil && result.NotNeeded != nil {
+			fmt.Println("Direct,Transitive,Total,MaxDepth,TestOnly,NonTestOnly,NotNeeded")
+			fmt.Printf("%d,%d,%d,%d,%d,%d,%d\n", result.DirectDeps, result.TransDeps, result.TotalDeps, result.MaxDepth, *result.TestOnlyDeps, *result.NonTestOnly, *result.NotNeeded)
 		} else {
 			fmt.Println("Direct,Transitive,Total,MaxDepth")
 			fmt.Printf("%d,%d,%d,%d\n", result.DirectDeps, result.TransDeps, result.TotalDeps, result.MaxDepth)
