@@ -117,6 +117,7 @@ var skipPrefixes = []string{
 
 var githubTokenPath string
 var archivedSplitTestOnly bool
+var vanityConcurrency int
 
 var archivedCmd = &cobra.Command{
 	Use:   "archived",
@@ -160,6 +161,9 @@ func resolveGitHubToken() (string, error) {
 func runArchived(cmd *cobra.Command, args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("archived does not take any arguments")
+	}
+	if vanityConcurrency < 1 {
+		return fmt.Errorf("--vanity-concurrency must be at least 1, got %d", vanityConcurrency)
 	}
 
 	token, err := resolveGitHubToken()
@@ -384,7 +388,7 @@ func resolveVanityURLs(mods []goModule) (resolved map[string][]goModule, unresol
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 
-	sem := make(chan struct{}, 20)
+	sem := make(chan struct{}, vanityConcurrency)
 	client := &http.Client{Timeout: 10 * time.Second}
 
 	for _, mod := range mods {
@@ -595,4 +599,5 @@ func init() {
 	archivedCmd.Flags().BoolVar(&archivedSplitTestOnly, "split-test-only", false, "(unsupported) placeholder for split-test-only")
 	archivedCmd.Flags().StringSliceVarP(&mainModules, "mainModules", "m", []string{}, "Specify main modules")
 	archivedCmd.Flags().StringVar(&githubTokenPath, "github-token-path", "", "Path to a file containing the GitHub API token. If not set, uses GITHUB_TOKEN env var.")
+	archivedCmd.Flags().IntVar(&vanityConcurrency, "vanity-concurrency", 20, "Number of vanity import paths resolved at the same time")
 }

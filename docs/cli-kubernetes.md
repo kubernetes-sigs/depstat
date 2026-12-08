@@ -164,7 +164,7 @@ jq -r '[
 
 ### `archived`
 
-`archived` checks if dependency source repos are archived on GitHub. It needs a token.
+`archived` checks if dependency source repos are archived on GitHub. It needs a token. `--vanity-concurrency` sets how many vanity import paths it resolves at the same time (default 20).
 
 ```bash
 export GITHUB_TOKEN=<token>
