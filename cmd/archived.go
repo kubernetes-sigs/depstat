@@ -176,44 +176,8 @@ func runArchived(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--split-test-only not supported for archived")
 	}
 
-	// Separate direct github.com paths from vanity URLs
-	githubRepos := make(map[string][]goModule) // owner/repo -> modules
-	var vanityModules []goModule
-
-	for _, mod := range modules {
-		if mod.Main {
-			continue
-		}
-		// A module replaced by a local directory is not fetched from its upstream.
-		if mod.Replace != nil && mod.Replace.Version == "" {
-			continue
-		}
-		if strings.HasPrefix(mod.Path, "github.com/") {
-			repo := extractGitHubRepo(mod.Path)
-			if repo != "" {
-				githubRepos[repo] = append(githubRepos[repo], mod)
-			}
-		} else {
-			vanityModules = append(vanityModules, mod)
-		}
-	}
-
-	fmt.Fprintf(os.Stderr, "  %d direct GitHub repos\n", len(githubRepos))
-	fmt.Fprintf(os.Stderr, "  %d vanity/non-GitHub modules to resolve...\n", len(vanityModules))
-
-	// Phase 2: resolve vanity URLs to GitHub repos
-	resolved, unresolved := resolveVanityURLs(vanityModules)
-	for repo, mods := range resolved {
-		githubRepos[repo] = append(githubRepos[repo], mods...)
-	}
-
-	fmt.Fprintf(os.Stderr, "  Resolved %d vanity URLs to GitHub repos\n", len(resolved))
-	if len(unresolved) > 0 {
-		fmt.Fprintf(os.Stderr, "  Could not resolve %d modules (non-GitHub or unavailable)\n", len(unresolved))
-		for _, u := range unresolved {
-			fmt.Fprintf(os.Stderr, "    - %s\n", u)
-		}
-	}
+	// Phase 2: map the modules to GitHub repos
+	githubRepos, unresolved := resolveModuleRepos(modules)
 
 	// Phase 3: batch-check archived status via GitHub GraphQL API
 	repos := make([]string, 0, len(githubRepos))
@@ -261,6 +225,50 @@ func runArchived(cmd *cobra.Command, args []string) error {
 		return outputArchivedJSON(result)
 	}
 	return outputArchivedText(result, warnings)
+}
+
+// resolveModuleRepos maps the modules to their GitHub repos (owner/repo) and
+// returns the modules whose repository it could not find.
+func resolveModuleRepos(modules []goModule) (map[string][]goModule, []string) {
+	// Separate direct github.com paths from vanity URLs
+	githubRepos := make(map[string][]goModule) // owner/repo -> modules
+	var vanityModules []goModule
+
+	for _, mod := range modules {
+		if mod.Main {
+			continue
+		}
+		// A module replaced by a local directory is not fetched from its upstream.
+		if mod.Replace != nil && mod.Replace.Version == "" {
+			continue
+		}
+		if strings.HasPrefix(mod.Path, "github.com/") {
+			repo := extractGitHubRepo(mod.Path)
+			if repo != "" {
+				githubRepos[repo] = append(githubRepos[repo], mod)
+			}
+		} else {
+			vanityModules = append(vanityModules, mod)
+		}
+	}
+
+	fmt.Fprintf(os.Stderr, "  %d direct GitHub repos\n", len(githubRepos))
+	fmt.Fprintf(os.Stderr, "  %d vanity/non-GitHub modules to resolve...\n", len(vanityModules))
+
+	// Resolve vanity URLs to GitHub repos
+	resolved, unresolved := resolveVanityURLs(vanityModules)
+	for repo, mods := range resolved {
+		githubRepos[repo] = append(githubRepos[repo], mods...)
+	}
+
+	fmt.Fprintf(os.Stderr, "  Resolved %d vanity URLs to GitHub repos\n", len(resolved))
+	if len(unresolved) > 0 {
+		fmt.Fprintf(os.Stderr, "  Could not resolve %d modules (non-GitHub or unavailable)\n", len(unresolved))
+		for _, u := range unresolved {
+			fmt.Fprintf(os.Stderr, "    - %s\n", u)
+		}
+	}
+	return githubRepos, unresolved
 }
 
 func outputArchivedJSON(result ArchivedResult) error {
