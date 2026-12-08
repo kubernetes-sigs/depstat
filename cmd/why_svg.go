@@ -141,6 +141,8 @@ func outputWhySVG(result WhyResult) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f" font-family="system-ui,-apple-system,sans-serif">`, svgWidth, svgHeight, svgWidth, svgHeight)
 	fmt.Fprintln(&b)
+	// The text is dark: without a backdrop it is unreadable on a dark page.
+	fmt.Fprintln(&b, `<rect width="100%" height="100%" fill="white"/>`)
 
 	// Defs: arrow markers
 	fmt.Fprint(&b, `<defs>
@@ -172,7 +174,17 @@ func outputWhySVG(result WhyResult) error {
 		directDepSet[d] = true
 	}
 
+	sortedEdges := make([]svgEdge, 0, len(edgeSet))
 	for e := range edgeSet {
+		sortedEdges = append(sortedEdges, e)
+	}
+	sort.Slice(sortedEdges, func(i, j int) bool {
+		if sortedEdges[i].From != sortedEdges[j].From {
+			return sortedEdges[i].From < sortedEdges[j].From
+		}
+		return sortedEdges[i].To < sortedEdges[j].To
+	})
+	for _, e := range sortedEdges {
 		fp := positions[e.From]
 		tp := positions[e.To]
 		path := svgBezierPath(fp, tp)

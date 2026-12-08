@@ -196,6 +196,39 @@ func TestOutputWhySVGWideLayerStaysOnCanvas(t *testing.T) {
 	}
 }
 
+func TestOutputWhySVGIsDeterministicWithBackdrop(t *testing.T) {
+	result := WhyResult{
+		Target:      "T",
+		Found:       true,
+		MainModules: []string{"A"},
+		NodeSet:     map[string]bool{"A": true, "T": true},
+		EdgeSet:     map[svgEdge]bool{},
+	}
+	for i := 0; i < 20; i++ {
+		dep := fmt.Sprintf("dep%02d", i)
+		result.NodeSet[dep] = true
+		result.EdgeSet[svgEdge{"A", dep}] = true
+		result.EdgeSet[svgEdge{dep, "T"}] = true
+		result.DirectDeps = append(result.DirectDeps, dep)
+	}
+	render := func() string {
+		return captureStdout(t, func() {
+			if err := outputWhySVG(result); err != nil {
+				t.Fatalf("outputWhySVG returned error: %v", err)
+			}
+		})
+	}
+	first := render()
+	for i := 0; i < 10; i++ {
+		if got := render(); got != first {
+			t.Fatal("expected the same SVG from every run")
+		}
+	}
+	if !strings.Contains(first, `<rect width="100%" height="100%" fill="white"/>`) {
+		t.Fatal("expected a white backdrop")
+	}
+}
+
 func TestFindAllPathsHonorsLimit(t *testing.T) {
 	graph := map[string][]string{
 		"A": {"B", "C"},
