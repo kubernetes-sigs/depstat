@@ -428,7 +428,7 @@ github.com/test/dep
 main/cmd
 github.com/another/prod/lib
 `
-	result := parseModWhyOutput(output)
+	result, notNeeded := parseModWhyOutput(output)
 
 	// github.com/test/dep should be test-only (has .test in path)
 	if !result["github.com/test/dep"] {
@@ -449,12 +449,17 @@ github.com/another/prod/lib
 	if result["github.com/unused/dep"] {
 		t.Errorf("expected github.com/unused/dep to NOT be in test-only set")
 	}
+
+	// It is the only module that no package needs.
+	if len(notNeeded) != 1 || !notNeeded["github.com/unused/dep"] {
+		t.Errorf("expected only github.com/unused/dep to be not needed, got %v", notNeeded)
+	}
 }
 
 func Test_parseModWhyOutput_empty(t *testing.T) {
-	result := parseModWhyOutput("")
-	if len(result) != 0 {
-		t.Errorf("expected empty result for empty input, got %v", result)
+	result, notNeeded := parseModWhyOutput("")
+	if len(result) != 0 || len(notNeeded) != 0 {
+		t.Errorf("expected empty result for empty input, got %v and %v", result, notNeeded)
 	}
 }
 
@@ -468,7 +473,7 @@ main/other.test
 main/other/testutil
 github.com/b/pkg
 `
-	result := parseModWhyOutput(output)
+	result, _ := parseModWhyOutput(output)
 	if !result["github.com/a"] {
 		t.Errorf("expected github.com/a to be test-only")
 	}
@@ -486,9 +491,9 @@ github.com/a
 main/cmd
 github.com/b/pkg
 `
-	result := parseModWhyOutput(output)
-	if len(result) != 0 {
-		t.Errorf("expected no test-only deps, got %v", result)
+	result, notNeeded := parseModWhyOutput(output)
+	if len(result) != 0 || len(notNeeded) != 0 {
+		t.Errorf("expected no test-only and no not-needed deps, got %v and %v", result, notNeeded)
 	}
 }
 
