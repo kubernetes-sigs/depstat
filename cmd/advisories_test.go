@@ -400,3 +400,16 @@ func TestCollectAdvisoriesStopsOnAnAdvisoryThatIsNotPublished(t *testing.T) {
 		t.Fatalf("got %v, warnings %v, error %v: want an error and nothing else", got, warnings, err)
 	}
 }
+
+func TestAdvisoriesRefusesVanityConcurrencyBelowOne(t *testing.T) {
+	orig := vanityConcurrency
+	defer func() { vanityConcurrency = orig }()
+
+	for _, n := range []int{0, -1} {
+		vanityConcurrency = n
+		err := runAdvisories(advisoriesCmd, nil)
+		if err == nil || !strings.Contains(err.Error(), "--vanity-concurrency must be at least 1") {
+			t.Errorf("%d: expected an error about --vanity-concurrency, got %v", n, err)
+		}
+	}
+}
