@@ -1,5 +1,5 @@
 /*
-Copyright 2026 The Kubernetes Authors.
+Copyright The Kubernetes Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -141,6 +141,9 @@ Requires a GitHub token via --github-token-path or the GITHUB_TOKEN environment 
 func runAdvisories(cmd *cobra.Command, args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("advisories does not take any arguments")
+	}
+	if vanityConcurrency < 1 {
+		return fmt.Errorf("--vanity-concurrency must be at least 1, got %d", vanityConcurrency)
 	}
 
 	token, err := resolveGitHubToken()
@@ -571,4 +574,5 @@ func init() {
 	advisoriesCmd.Flags().StringSliceVarP(&mainModules, "mainModules", "m", []string{}, "Specify main modules")
 	advisoriesCmd.Flags().StringVar(&githubTokenPath, "github-token-path", "", "Path to a file containing the GitHub API token. If not set, uses GITHUB_TOKEN env var.")
 	advisoriesCmd.Flags().BoolVar(&advisoriesAll, "all", false, "Also list the advisories that the GitHub Advisory Database has")
+	advisoriesCmd.Flags().IntVar(&vanityConcurrency, "vanity-concurrency", 20, "Number of vanity import paths resolved at the same time")
 }

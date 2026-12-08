@@ -179,7 +179,7 @@ depstat archived --dir "${K8S_DIR}" --github-token-path /etc/github/token --json
 
 ### `advisories`
 
-`advisories` lists the published security advisories of dependency repositories that the GitHub Advisory Database does not have, so scanners that read that database do not show them. It needs a token, and the token should have no security access to the dependency repositories.
+`advisories` lists the published security advisories of dependency repositories that the GitHub Advisory Database does not have, so scanners that read that database do not show them. It needs a token, and the token should have no security access to the dependency repositories. `--vanity-concurrency` works as it does for `archived`.
 
 ```bash
 depstat advisories --dir "${K8S_DIR}" --github-token-path /etc/github/token --json > advisories.json

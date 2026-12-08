@@ -42,7 +42,7 @@ Run `depstat help` for full command help.
 - `depstat why <dependency>`: explain why a dependency is present (`--json`, `--dot`, `--svg`, `--mainModules`, `--dir`)
 - `depstat diff <base-ref> [head-ref]`: compare dependency changes between git refs (`--json`, `--dot`, `--svg`, `--stats`, `--verbose`, `--split-test-only`, `--vendor`, `--vendor-files`, `--mainModules`, `--dir`)
 - `depstat archived`: detect archived upstream GitHub repositories (`--json`, `--github-token-path`, `--mainModules`, `--dir`)
-- `depstat advisories`: list published security advisories of dependency repositories that the GitHub Advisory Database does not have (`--json`, `--all`, `--github-token-path`, `--mainModules`, `--dir`)
+- `depstat advisories`: list published security advisories of dependency repositories that the GitHub Advisory Database does not have (`--json`, `--all`, `--github-token-path`, `--vanity-concurrency`, `--mainModules`, `--dir`)
 - `depstat completion [bash|zsh|fish|powershell]`
 
 The `--mainModules` / `-m` flag accepts a comma-separated list of module names to treat as "main" modules. This is essential for multi-module repositories like Kubernetes, where both the root module and all staging modules should be treated as first-party code rather than external dependencies. Without `-m`, depstat auto-detects a single main module from `go list -m`.
